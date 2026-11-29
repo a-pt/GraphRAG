@@ -1,13 +1,50 @@
-Company Access Policy
 
-Employees in the Engineering department
-can access the Analytics Platform.
+COMPANY ACCESS POLICY
+=====================
 
-Standard employees require manager approval
-before accessing the platform.
+Document ID: DOC001
+Version: 1.0
+Effective Date: 2026-01-01
+Department: IT and Security
 
-Senior administrators are exempt from
-the manager approval requirement.
+1. DEPARTMENT ACCESS
 
-The policy is applicable to the current
-company access management system.
+Employees belonging to the Engineering department
+are authorized to use the Analytics Platform.
+
+The Analytics Platform is an internal company
+product used for data analysis and reporting.
+
+2. ACCESS GOVERNANCE
+
+The Analytics Platform is governed by the
+Analytics Access Policy.
+
+The Analytics Access Policy applies to employees
+belonging to the Engineering department.
+
+3. MANAGER APPROVAL
+
+Employees with the Standard Employee role must
+obtain manager approval before accessing the
+Analytics Platform.
+
+Manager approval is a mandatory requirement for
+Standard Employees.
+
+4. SENIOR ADMINISTRATOR EXEMPTION
+
+Employees with the Senior Administrator role
+are exempt from the manager approval requirement.
+
+Senior Administrators belonging to the
+Engineering department are authorized to access
+the Analytics Platform without manager approval.
+
+5. POLICY AUTHORITY
+
+The Analytics Access Policy is maintained by
+the IT and Security department.
+
+This document is the authoritative source for
+the access rules described above.
