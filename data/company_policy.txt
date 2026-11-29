@@ -1,0 +1,13 @@
+Company Access Policy
+
+Employees in the Engineering department
+can access the Analytics Platform.
+
+Standard employees require manager approval
+before accessing the platform.
+
+Senior administrators are exempt from
+the manager approval requirement.
+
+The policy is applicable to the current
+company access management system.
