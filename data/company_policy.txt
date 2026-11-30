@@ -10,7 +10,7 @@ Department: IT and Security
 1. DEPARTMENT ACCESS
 
 Employees belonging to the Engineering department
-are authorized to use the Analytics Platform.
+are no longer authorized to use the Analytics Platform.
 
 The Analytics Platform is an internal company
 product used for data analysis and reporting.
