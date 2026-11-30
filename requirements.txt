@@ -1,3 +1,9 @@
 dotenv
 neo4j
 pydantic
+psycopg[binary]
+pgvector
+sentence-transformers
+openai 
+python-dotenv
+pydantic
