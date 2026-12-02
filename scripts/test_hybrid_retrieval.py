@@ -72,6 +72,9 @@ def main():
                 print("Matched entities:", result["graph_matched_entities"])
                 print("Accepted fact count:", result["graph_fact_count"])
                 print("Graph distance:", result["graph_distance"])
+                print("Query intent:", result["query_intent"])
+                print("Graph intent score:", result["graph_intent_score"])
+                print("Final ranking score:", round(result["final_score"], 5))
 
     finally:
         retriever.close()

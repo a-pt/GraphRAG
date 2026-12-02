@@ -24,7 +24,7 @@ class GraphRetriever:
         self.driver.close()
 
     @staticmethod
-    def _retrieve(tx, query, limit, document_id):
+    def _retrieve(tx, query, limit, document_id,preferred_predicates,):
 
         cypher = """
         // Step 1: Find entities explicitly mentioned in the question.
@@ -60,6 +60,16 @@ class GraphRetriever:
         // Step 6: Calculate lexical relevance.
         WITH seed, p, f, s, t, d, c,
 
+        CASE
+            WHEN f.predicate = head($preferred_predicates)
+                THEN 12
+
+            WHEN f.predicate IN $preferred_predicates
+                THEN 10
+
+            ELSE 0
+        END AS intent_score,
+
         reduce(
             score = 0,
             term IN split(toLower($search_text), ' ')
@@ -83,6 +93,7 @@ class GraphRetriever:
         // Step 7: Aggregate duplicate paths for each fact.
         WITH
             f, s, t, d, c,
+            max(intent_score) AS fact_intent_score,
             max(lexical_score) AS fact_lexical_score,
             min(size([n IN nodes(p) WHERE n:Fact])) AS distance,
             count(DISTINCT seed) AS seed_matches
@@ -97,6 +108,7 @@ class GraphRetriever:
                 evidence: f.evidence,
                 status: f.status
             }) AS facts,
+            sum(fact_intent_score) AS intent_score,
             sum(fact_lexical_score) AS lexical_score,
             sum(seed_matches) AS matched_entities,
             count(DISTINCT f) AS fact_count,
@@ -110,12 +122,14 @@ class GraphRetriever:
             d.document_id AS document_id,
             d.version AS document_version,
             facts,
+            intent_score,
             lexical_score,
             matched_entities,
             fact_count,
             min_distance
 
         ORDER BY
+            intent_score DESC,
             lexical_score DESC,
             matched_entities DESC,
             fact_count DESC,
@@ -129,6 +143,7 @@ class GraphRetriever:
             search_text=query,
             limit=limit,
             document_id=document_id,
+            preferred_predicates=preferred_predicates,
         )
 
         return [record.data() for record in result]
@@ -138,7 +153,11 @@ class GraphRetriever:
         query: str,
         limit: int = 5,
         document_id: str | None = None,
+        preferred_predicates: list[str] | None = None,
     ):
+
+        if preferred_predicates is None:
+            preferred_predicates = []
 
         with self.driver.session() as session:
             return session.execute_read(
@@ -146,4 +165,5 @@ class GraphRetriever:
                 query,
                 limit,
                 document_id,
+                preferred_predicates,
             )

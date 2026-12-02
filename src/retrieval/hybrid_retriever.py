@@ -1,7 +1,7 @@
 
 from src.vector.vector_retriever import VectorRetriever
 from src.graph.graph_retriever import GraphRetriever
-
+from src.retrieval.query_intent import classify_query
 
 class HybridRetriever:
 
@@ -28,11 +28,13 @@ class HybridRetriever:
             document_id=document_id,
         )
 
+        intent_info = classify_query(query)
         # 2. Retrieve from Neo4j.
         graph_results = self.graph_retriever.retrieve(
             query=query,
             limit=top_k,
             document_id=document_id,
+            preferred_predicates=intent_info["preferred_predicates"],
         )
 
         # 3. Create a common result collection.
@@ -55,6 +57,8 @@ class HybridRetriever:
                     "rrf_score": 0.0,
                     "retrieval_sources": [],
                     "facts": [],
+                    "query_intent": intent_info["intent"],
+                    "graph_intent_score": None,
                 }
 
             return fused[chunk_id]
@@ -97,6 +101,7 @@ class HybridRetriever:
             item["graph_matched_entities"] = row["matched_entities"]
             item["graph_fact_count"] = row["fact_count"]
             item["graph_distance"] = row["min_distance"]
+            item["graph_intent_score"] = row["intent_score"]
 
         # 6. Deduplicate retrieval sources and facts.
         for item in fused.values():
@@ -126,4 +131,20 @@ class HybridRetriever:
             reverse=True,
         )
 
+        for item in results:
+
+            graph_intent_score = item.get("graph_intent_score") or 0
+
+            item["final_score"] = (
+                item["rrf_score"]
+                + 0.001 * graph_intent_score
+            )
+
+        results = sorted(
+            results,
+            key=lambda item: item["final_score"],
+            reverse=True
+        )
+
         return results[:top_k]
+
