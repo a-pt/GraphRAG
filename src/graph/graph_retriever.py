@@ -10,7 +10,6 @@ load_dotenv()
 class GraphRetriever:
 
     def __init__(self):
-
         self.driver = GraphDatabase.driver(
             os.environ["NEO4J_URI"],
             auth=(
@@ -28,52 +27,108 @@ class GraphRetriever:
     def _retrieve(tx, query, limit, document_id):
 
         cypher = """
-        MATCH (e:Entity)
+        // Step 1: Find entities explicitly mentioned in the question.
+        MATCH (seed:Entity)
+        WHERE toLower($search_text) CONTAINS toLower(seed.name)
 
-        WHERE toLower($query) CONTAINS toLower(e.name)
+        // Step 2: Traverse one-hop or two-hop graph paths.
+        MATCH p = (seed)-[:SUBJECT_OF|OBJECT_IS*2..4]-(other:Entity)
 
-        MATCH (s:Entity)-[:SUBJECT_OF]->(f:Fact)
-              -[:OBJECT_IS]->(t:Entity)
+        // Step 3: Every fact in the path must be accepted and active.
+        WHERE all(
+            n IN nodes(p)
+            WHERE NOT n:Fact OR (
+                n.status = 'ACCEPTED'
+                AND coalesce(n.lifecycle, 'ACTIVE') = 'ACTIVE'
+            )
+        )
 
-        WHERE s.id = e.id OR t.id = e.id 
+        // Step 4: Extract the facts from each path.
+        WITH seed, p
+        UNWIND [n IN nodes(p) WHERE n:Fact] AS f
 
+        // Recover the subject and object of each fact.
+        MATCH (s:Entity)-[:SUBJECT_OF]->(f)-[:OBJECT_IS]->(t:Entity)
+
+        // Step 5: Retrieve document and chunk provenance.
         MATCH (f)-[:SUPPORTED_BY_DOCUMENT]->(d:Document)
-
         MATCH (f)-[:SUPPORTED_BY_CHUNK]->(c:Chunk)
 
-        WHERE f.status = 'ACCEPTED'
-          AND coalesce(f.lifecycle, 'ACTIVE') = 'ACTIVE'
-          AND coalesce(d.is_current, true) = true
+        WHERE coalesce(d.is_current, true) = true
           AND ($document_id IS NULL OR d.document_id = $document_id)
 
+        // Step 6: Calculate lexical relevance.
+        WITH seed, p, f, s, t, d, c,
+
+        reduce(
+            score = 0,
+            term IN split(toLower($search_text), ' ')
+            |
+            score +
+            CASE
+                WHEN size(term) <= 2 THEN 0
+                WHEN term IN [
+                    'who', 'which', 'what', 'where', 'when',
+                    'does', 'do', 'can', 'the', 'is', 'a',
+                    'an', 'to', 'of', 'by', 'from', 'with',
+                    'without', 'and', 'are', 'be', 'use',
+                    'used', 'allowed'
+                ] THEN 0
+                WHEN toLower(f.predicate) CONTAINS term THEN 3
+                WHEN toLower(f.evidence) CONTAINS term THEN 1
+                ELSE 0
+            END
+        ) AS lexical_score
+
+        // Step 7: Aggregate duplicate paths for each fact.
         WITH
-            c,
-            d,
+            f, s, t, d, c,
+            max(lexical_score) AS fact_lexical_score,
+            min(size([n IN nodes(p) WHERE n:Fact])) AS distance,
+            count(DISTINCT seed) AS seed_matches
+
+        // Step 8: Aggregate facts by source chunk.
+        WITH
+            c, d,
             collect(DISTINCT {
                 source: s.name,
                 predicate: f.predicate,
                 target: t.name,
                 evidence: f.evidence,
                 status: f.status
-            }) AS facts
+            }) AS facts,
+            sum(fact_lexical_score) AS lexical_score,
+            sum(seed_matches) AS matched_entities,
+            count(DISTINCT f) AS fact_count,
+            min(distance) AS min_distance
 
+        // Step 9: Return the most relevant chunks first.
         RETURN
             c.id AS chunk_id,
             c.content AS content,
             c.chunk_index AS chunk_index,
             d.document_id AS document_id,
             d.version AS document_version,
-            facts
+            facts,
+            lexical_score,
+            matched_entities,
+            fact_count,
+            min_distance
 
-        ORDER BY c.chunk_index
+        ORDER BY
+            lexical_score DESC,
+            matched_entities DESC,
+            fact_count DESC,
+            min_distance ASC
 
         LIMIT $limit
         """
 
         result = tx.run(
             cypher,
-            query=query,
+            search_text=query,
             limit=limit,
+            document_id=document_id,
         )
 
         return [record.data() for record in result]
@@ -84,6 +139,7 @@ class GraphRetriever:
         limit: int = 5,
         document_id: str | None = None,
     ):
+
         with self.driver.session() as session:
             return session.execute_read(
                 self._retrieve,
